@@ -38,11 +38,22 @@
 | **Tooling** | `express-validator` • `morgan` • `connect-flash` |
 
 ---
+## Background
+
+I built this app while working through the book *Get Programming with Node.js* (Jonathan Wexler), which uses it as its running example ("Confetti Cuisine"). After finishing the book I upgraded all dependencies to their current major versions and fixed what broke or was unsafe:
+
+- **express-validator 7** — rewrote validation with `body()` chains and `validationResult()` (the old `req.check()` API was removed).
+- **Passport 0.7 / passport-local-mongoose 9** — `register()`, `setPassword()` and `logout()` are asynchronous now; sign-up, the seed script and logout were updated.
+- **Mongoose 9** — replaced the removed `findByIdAndRemove()` with `findByIdAndDelete()`.
+- **Chat security** — the socket now reuses the Express session, so the author of a message comes from the logged-in user instead of data sent by the browser; anonymous users can't post; messages are rendered with `.text()` instead of `.html()` (no XSS); message length is limited.
+- **Session secret** comes from `SESSION_SECRET` instead of being hard-coded; session cookie is `httpOnly` and `sameSite=lax`.
+
+---
 ## Features
 
 - **User Authentication:** Secure user registration, login, and session management powered by **Passport.js**.
 - **Book Cooking Classes:** Users can browse available cooking classes and manage their bookings.
-- **Live Community Chat:** Real-time communication powered by **Socket.io**. Chat history is persistently saved to MongoDB, and users automatically see the last 10 messages upon joining.
+- **Live Community Chat:** Real-time communication powered by **Socket.io**. Chat history is persistently saved to MongoDB, and users automatically see the last 10 messages upon joining. Only logged-in users can post; the author is taken from the server-side session.
 - **Dynamic Server-Rendered UI:** Fast rendering and reusable layouts via **EJS**, enhanced with **jQuery** for smooth client-side DOM manipulation and interactions.
 - **Interactive UI:** Real-time form validation (`express-validator`) and notification popups (`connect-flash`).
 - **Data Seeding:** Built-in seed scripts for rapid local database setup.
@@ -72,9 +83,9 @@ npm install
 
 3. **Configure environment variables**
 Create a `.env` file (or set variables in your shell) for any required config, such as:
-* `MONGO_URI` (Your MongoDB connection string)
+* `MONGODB_URI` (Your MongoDB connection string, default `mongodb://127.0.0.1:27017/confetti_cuisine`)
 * `PORT` (e.g., 3000)
-* `SESSION_SECRET` (For express-session/Passport)
+* `SESSION_SECRET` (For express-session/Passport; required when `NODE_ENV=production`)
 
 
 4. **(Optional) Seed the database**

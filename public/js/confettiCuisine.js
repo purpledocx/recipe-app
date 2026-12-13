@@ -2,14 +2,11 @@ $(document).ready(() => {
   const socket = io();
 
   $("#chatForm").submit(() => {
-    let text = $("#chat-input").val(),
-      userName = $("#chat-user-name").val(),
-      userId = $("#chat-user-id").val();
-      
+    let text = $("#chat-input").val();
+
+    // The server knows who is logged in (session), so only the text is sent
     socket.emit("message", {
-      content: text,
-      userName: userName,
-      userId: userId
+      content: text
     });
     
     $("#chat-input").val("");
@@ -33,22 +30,19 @@ $(document).ready(() => {
     });
   });
 
+  // .text() instead of .html(): message text is shown as text, never run as HTML (no XSS)
   let displayMessage = message => {
-    $("#chat").prepend(
-      $("<li>").html(`
-        <div class='message ${getCurrentUserClass(message.user)}'>
-          <strong class="user-name">
-            ${message.userName}:
-          </strong>
-          ${message.content}
-        </div>
-      `)
-    );
+    let $message = $("<div>")
+      .addClass("message")
+      .addClass(getCurrentUserClass(message.user))
+      .append($("<strong>").addClass("user-name").text(`${message.userName}: `))
+      .append($("<span>").text(message.content));
+    $("#chat").prepend($("<li>").append($message));
   };
 
   let getCurrentUserClass = id => {
     let userId = $("#chat-user-id").val();
-    if (userId === id) return "current-user";
+    if (String(userId) === String(id)) return "current-user";
     else return "";
   };
 
@@ -58,19 +52,17 @@ $(document).ready(() => {
       let data = results.data;
       if (!data || !data.courses) return;
       data.courses.forEach(course => {
+        // Built with .text() so course titles/descriptions can't inject HTML
         $(".modal-body").append(
-          `<div>
-            <span class="course-title">
-              ${course.title}
-            </span>
-            <span class="course-cost">$${course.cost}</span>
-            <button class="${course.joined ? "joined-button" : "join-button"} btn btn-info btn-sm" data-id="${course._id}">
-              ${course.joined ? "Joined" : "Join"}
-            </button>
-            <div class="course-description">
-              ${course.description}
-            </div>
-          </div>`
+          $("<div>").append(
+            $("<span>").addClass("course-title").text(course.title),
+            $("<span>").addClass("course-cost").text(` $${course.cost} `),
+            $("<button>")
+              .addClass(`${course.joined ? "joined-button" : "join-button"} btn btn-info btn-sm`)
+              .attr("data-id", course._id)
+              .text(course.joined ? "Joined" : "Join"),
+            $("<div>").addClass("course-description").text(course.description)
+          )
         );
       });
     }).then(() => {

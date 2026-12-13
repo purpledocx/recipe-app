@@ -65,12 +65,7 @@ async function runSeed() {
       });
 
       // hash and salt strings without .save() or .pre() hooks
-      const encryptedUser = await new Promise((resolve, reject) => {
-        tempUser.setPassword(data.password, (err, updatedInstance) => {
-          if (err) reject(err);
-          resolve(updatedInstance);
-        });
-      });
+      const encryptedUser = await tempUser.setPassword(data.password);
 
       nativeUsers.push({
         name: encryptedUser.name,

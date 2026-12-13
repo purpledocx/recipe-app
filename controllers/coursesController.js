@@ -103,7 +103,7 @@ module.exports = {
 
   delete: (req, res, next) => {
     let courseId = req.params.id;
-    Course.findByIdAndRemove(courseId)
+    Course.findByIdAndDelete(courseId)
       .then(() => {
         res.locals.redirect = "/courses";
         next();

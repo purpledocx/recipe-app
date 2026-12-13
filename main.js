@@ -39,17 +39,24 @@ app.use(
 );
 app.use(express.json());
 
-app.use(cookieParser("secretCuisine123"));
-app.use(
-  expressSession({
-    secret: "secretCuisine123",
-    cookie: {
-      maxAge: 4000000
-    },
-    resave: false,
-    saveUninitialized: false
-  })
-);
+const sessionSecret = process.env.SESSION_SECRET || "dev-only-secret";
+if (!process.env.SESSION_SECRET && process.env.NODE_ENV === "production") {
+  throw new Error("SESSION_SECRET must be set in production");
+}
+
+const sessionMiddleware = expressSession({
+  secret: sessionSecret,
+  cookie: {
+    maxAge: 4000000,
+    httpOnly: true,
+    sameSite: "lax"
+  },
+  resave: false,
+  saveUninitialized: false
+});
+
+app.use(cookieParser(sessionSecret));
+app.use(sessionMiddleware);
 app.use(connectFlash());
 
 app.use(passport.initialize());
@@ -72,4 +79,14 @@ const server = app.listen(app.get("port"), () => {
 });
 
 const io = new Server(server);
-const chatController = require("./controllers/chatController")(io);
+
+// Reuse the Express session + Passport on the socket handshake, so the chat
+// knows who is logged in instead of trusting a user id sent by the browser.
+const onlyForHandshake = middleware => (req, res, next) => {
+  if (req._query.sid === undefined) middleware(req, res, next);
+  else next();
+};
+io.engine.use(onlyForHandshake(sessionMiddleware));
+io.engine.use(onlyForHandshake(passport.session()));
+
+require("./controllers/chatController")(io);

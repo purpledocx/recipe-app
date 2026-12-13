@@ -2,6 +2,7 @@
 
 const User = require("../models/user"),
   passport = require("passport"),
+  { body, validationResult } = require("express-validator"),
   getUserParams = body => {
     return {
       name: {
@@ -37,17 +38,18 @@ module.exports = {
   create: (req, res, next) => {
     if (req.skip) return next();
     let newUser = new User(getUserParams(req.body));
-    User.register(newUser, req.body.password, (e, user) => {
-      if (user) {
+    // passport-local-mongoose 9: register() is promise-based (no callback)
+    User.register(newUser, req.body.password)
+      .then(user => {
         req.flash("success", `${user.fullName}'s account created successfully!`);
         res.locals.redirect = "/users";
         next();
-      } else {
+      })
+      .catch(e => {
         req.flash("error", `Failed to create user account because: ${e.message}.`);
         res.locals.redirect = "/users/new";
         next();
-      }
-    });
+      });
   },
 
   redirectView: (req, res, next) => {
@@ -107,7 +109,7 @@ module.exports = {
 
   delete: (req, res, next) => {
     let userId = req.params.id;
-    User.findByIdAndRemove(userId)
+    User.findByIdAndDelete(userId)
       .then(() => {
         res.locals.redirect = "/users";
         next();
@@ -120,46 +122,41 @@ module.exports = {
   login: (req, res) => {
     res.render("users/login");
   },
-  validate: (req, res, next) => {
-    req
-      .sanitizeBody("email")
-      .normalizeEmail({
-        all_lowercase: true
-      })
-      .trim();
-    req.check("email", "Email is invalid").isEmail();
-    req
-      .check("zipCode", "Zip code is invalid")
+  // express-validator 7: validation chains instead of the removed req.check()/req.sanitizeBody()
+  validate: [
+    body("email")
+      .trim()
+      .isEmail()
+      .withMessage("Email is invalid")
+      .normalizeEmail({ all_lowercase: true }),
+    body("zipCode", "Zip code is invalid")
       .notEmpty()
       .isInt()
-      .isLength({
-        min: 5,
-        max: 5
-      })
-      .equals(req.body.zipCode);
-    req.check("password", "Password cannot be empty").notEmpty();
-    req.getValidationResult().then(error => {
-      if (!error.isEmpty()) {
-        let messages = error.array().map(e => e.msg);
+      .isLength({ min: 5, max: 5 }),
+    body("password", "Password cannot be empty").notEmpty(),
+    (req, res, next) => {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
         req.skip = true;
-        req.flash("error", messages.join(" and "));
+        req.flash("error", errors.array().map(e => e.msg).join(" and "));
         res.locals.redirect = "/users/new";
-        next();
-      } else {
-        next();
       }
-    });
-  },
+      next();
+    }
+  ],
   authenticate: passport.authenticate("local", {
     failureRedirect: "/users/login",
     failureFlash: "Failed to login.",
     successRedirect: "/",
     successFlash: "Logged in!"
   }),
+  // passport 0.6+: logout() is async and requires a callback
   logout: (req, res, next) => {
-    req.logout();
-    req.flash("success", "You have been logged out!");
-    res.locals.redirect = "/";
-    next();
+    req.logout(error => {
+      if (error) return next(error);
+      req.flash("success", "You have been logged out!");
+      res.locals.redirect = "/";
+      next();
+    });
   }
 };
